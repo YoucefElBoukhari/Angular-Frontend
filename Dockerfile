@@ -1,23 +1,20 @@
-# Use the official Node.js image as a base image
-FROM node:14
-
-# Set the working directory in the container
+FROM node:18-alpine AS build
 WORKDIR /app
-
-# Copy package.json and package-lock.json to the container
 COPY package*.json ./
-
-# Install Angular CLI globally
-RUN npm install -g @angular/cli
-
-# Install dependencies
-RUN npm install
-
-# Copy the entire project to the container
+RUN npm ci
 COPY . .
+RUN npm run build
 
-# Expose ports
-EXPOSE 4200 5000
+FROM node:18-alpine
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/db.json ./db.json
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./package.json
 
-# Start both Angular and JSON Server using concurrently
-CMD ["npm", "start"]
+EXPOSE 4000 3000
+
+# Install a simple process manager to run both processes
+RUN npm install -g concurrently
+
+CMD ["concurrently", "node dist/angular2/server/server.mjs", "npx json-server --watch db.json --port 3000 --host 0.0.0.0"]
